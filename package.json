@@ -1,0 +1,13 @@
+{
+  "name": "clipkit",
+  "private": true,
+  "version": "2.1.0",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:data": "node --test tests/data-*.test.mjs",
+    "check": "node --check app.js && node --check phase2.js && node --check data/*.js && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.2"
+  }
+}

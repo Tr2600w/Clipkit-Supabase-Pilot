@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipKit — Newsclipping Data Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2.3.5">
+<link rel="stylesheet" href="phase2.css?v=2.8.0">
+<style>
+.health-card{border:1px solid var(--bdr);border-radius:12px;padding:12px;background:linear-gradient(135deg,#f8fafc,#fff);margin-bottom:12px}.health-card-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.health-card-head strong{display:block;font-size:13px}.health-card-head span{display:block;color:var(--text3);font-size:11px;margin-top:3px}.health-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}.health-grid div{border:1px solid var(--bdr);border-radius:8px;padding:8px;background:#fff}.health-grid small{display:block;color:var(--text3);font-size:10px}.health-grid b{display:block;font-size:11px;margin-top:3px}.health-actions{display:flex;gap:7px;margin-top:10px}.health-results{margin-top:10px;border-top:1px solid var(--bdr);padding-top:8px;max-height:130px;overflow:auto;font-size:11px}.health-results .health-issue{padding:5px 0;border-bottom:1px solid #eef2f7}@media(max-width:560px){.health-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="tb">
+  <div class="tb-logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+  </div>
+  <span class="tb-name">ClipKit</span>
+  <span class="tb-sub">Newsclipping Data Tool</span>
+  <div class="tb-tabs">
+    <button class="tbtab on" onclick="sv('entry')">📝 กรอกข้อมูล <span id="dupBadge" style="display:none;background:#ef4444;color:#fff;font-size:9px;font-weight:500;padding:1px 6px;border-radius:9999px;margin-left:3px;vertical-align:middle">ซ้ำ</span></button>
+    <button class="tbtab" onclick="sv('db')">🗂 ฐานข้อมูล</button>
+  </div>
+  <div class="tb-right">
+    <button class="cloud-status disabled" id="cloudStatusBtn" type="button" onclick="openCloudPanel()" title="สถานะ Supabase Cloud">
+      <span class="cloud-status-dot"></span><span id="cloudStatusText">Local only</span>
+    </button>
+    <!-- Project selector -->
+    <button onclick="openSettings()" title="ตั้งค่าโปรเจกต์ ข้อมูลสำรอง และ Google Sheets"
+      style="background:none;border:2px solid var(--bdr);border-radius:var(--r2);width:34px;height:34px;cursor:pointer;font-size:15px;color:var(--text2);display:flex;align-items:center;justify-content:center;transition:.15s"
+      onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--bdr)'">⚙</button>
+    <button class="proj-btn" id="projBtn" onclick="togProjDD()">
+      <span>📁</span>
+      <span class="proj-name" id="projBtnName">Default</span>
+      <span style="font-size:9px;opacity:.5">▼</span>
+    </button>
+    <div class="proj-dropdown" id="projDD">
+      <div class="proj-dd-hdr">📁 เลือกโปรเจกต์</div>
+      <div id="projList"></div>
+      <div class="proj-new">
+        <input type="text" id="projNewName" placeholder="ชื่อโปรเจกต์ใหม่..." maxlength="40"
+          onkeydown="if(event.key==='Enter')createProject()">
+        <button onclick="createProject()">+ สร้าง</button>
+      </div>
+    </div>
+    <span class="tb-badge" id="topBadge">0 รายการ</span>
+    <button class="btn-export" id="syncBtn" onclick="syncToSheets()" title="Append รายการใหม่ขึ้น Sheets"
+      style="background:linear-gradient(135deg,#059669,#0d9488);display:none">☁ Sync</button>
+    <button class="btn-export" id="owBtn" onclick="overwriteSheets()" title="เขียนทับ Sheet ด้วยข้อมูลปัจจุบัน"
+      style="background:linear-gradient(135deg,#b45309,#d97706);display:none;font-size:11px">↺ Overwrite</button>
+    <button class="btn-export" onclick="exportExcel()">⬇ Excel</button>
+  </div>
+</div>
+
+<!-- ═══ ENTRY VIEW ═══ -->
+<div class="app" id="vEntry">
+
+  <!-- FORM -->
+  <div class="col-form">
+    <div class="form-body" onkeydown="onFormKeydown(event)">
+
+      <div class="sec">
+        <div class="sec-title">ข้อมูลข่าว</div>
+        <div class="frow">
+          <div class="flbl">DATE <span class="req">*</span></div>
+          <input class="finp" type="date" id="fDate">
+        </div>
+        <div class="frow">
+          <div class="flbl">URL / LINK</div>
+          <input class="finp" type="url" id="fUrl" placeholder="https://..." oninput="onUrl()">
+          <div class="url-hint" id="urlHint">
+            <span class="hdot" id="hintDot"></span>
+            <span id="hintTxt" style="font-size:11px"></span>
+          </div>
+        </div>
+        <div class="frow">
+          <div class="flbl">PUBLICATION <span class="req">*</span></div>
+          <div class="acw">
+            <input class="aci" id="fPub" placeholder="พิมพ์ค้นหา..." autocomplete="off"
+              oninput="onPubIn()" onkeydown="onPubKey(event)" onfocus="onPubIn()" onchange="upAuto()">
+            <div class="acd" id="acDrop"></div>
+          </div>
+        </div>
+        <div class="frow">
+          <div class="flbl">PLATFORM</div>
+          <select class="finp" id="fPlat" onchange="onPlatChange()">
+            <option value="">— เลือก —</option>
+            <option value="__manage__">➕ เพิ่ม / จัดการ Platform...</option>
+          </select>
+        </div>
+        <div class="frow" id="durationRow" style="display:none">
+          <div class="flbl">DURATION <span class="abadge">TV</span></div>
+          <input class="finp" type="text" id="fDuration" placeholder="เช่น 2.29 min" maxlength="30">
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">ผลลัพธ์อัตโนมัติ</div>
+        <div class="pr-card" onclick="openManualOverride()" style="cursor:pointer" title="คลิกเพื่อแก้ค่า PR">
+          <div>
+            <div class="pr-lbl">PR VALUE <span style="font-size:9px;opacity:.6;font-weight:400">คลิกเพื่อแก้</span></div>
+            <div class="pr-val empty" id="prVal">— เลือกสื่อก่อน</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0">
+            <div class="pr-tier" id="prTier" style="display:none"></div>
+            <div style="font-size:18px;opacity:.4">✏</div>
+          </div>
+        </div>
+        <div class="frow">
+          <div class="flbl" style="font-size:11px">FILE NAME <span class="abadge">AUTO</span></div>
+          <div class="fauto empty" id="fnBox">—</div>
+        </div>
+        <div class="frow">
+          <div class="flbl" style="font-size:11px">LOGO FILE <span class="lbadge">AUTO</span>
+            <span style="font-size:10px;color:var(--text3);font-weight:400;margin-left:4px">คลิกเพื่อแก้</span>
+          </div>
+          <div class="flogo empty" id="logoBox" onclick="togLogoEdit()" style="cursor:pointer" title="คลิกเพื่อแก้ชื่อโลโก้">—</div>
+          <button class="media-logo-manage" type="button" onclick="openLogoManager()">เพิ่ม / เปลี่ยนโลโก้สื่อ</button>
+          <div id="logoEditWrap" style="display:none;margin-top:6px">
+            <div class="logo-sug-wrap">
+              <input class="finp" type="text" id="logoManual" placeholder="ค้นหาชื่อโลโก้ เช่น Thairath"
+                style="font-size:12px;padding:7px 11px" oninput="onLogoManual()" onfocus="onLogoManual()">
+              <div class="logo-sug-dd" id="logoSuggestions"></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:5px">
+              <button onclick="applyLogoEdit()" style="background:var(--grad);color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:var(--font)">ใช้</button>
+              <button onclick="togLogoEdit()" style="background:none;border:2px solid var(--bdr);color:var(--text2);padding:6px 10px;border-radius:6px;font-size:11px;cursor:pointer;font-family:var(--font)">ยกเลิก</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <button class="man-tog" id="manTog" onclick="togMan()">
+          <span>✏ แก้ PR / ชื่อสื่อ (Manual)</span><span class="arr">▼</span>
+        </button>
+        <div class="man-sec" id="manSec">
+          <div style="font-size:10px;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:1px">Manual Override</div>
+          <div class="mrow"><label>ชื่อสื่อ</label><input class="minp" id="mPub" type="text" placeholder="ชื่อสื่อ" oninput="_upAutoDebounced()"></div>
+          <div class="mrow"><label>Platform</label><input class="minp" id="mPlat" type="text" placeholder="เช่น Facebook" oninput="_upAutoDebounced()"></div>
+          <div class="mrow"><label>PR Value</label><input class="minp" id="mPR" type="number" placeholder="360000" oninput="_upAutoDebounced()"></div>
+          <div class="mrow"><label>Link</label><input class="minp" id="mLink" type="text" placeholder="URL ที่จะแสดง" oninput="_upAutoDebounced()"></div>
+          <div style="border-top:1px solid #fcd34d;padding-top:9px">
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:#92400e;cursor:pointer;font-weight:600">
+              <input type="checkbox" id="autoSaveDB" checked style="width:auto;accent-color:var(--amber)">
+              บันทึกสื่อนี้ลง DB อัตโนมัติ
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">รายละเอียด</div>
+        <div class="frow">
+          <div class="flbl" style="font-size:11px">TYPE</div>
+          <select class="finp" id="fType" style="font-size:12px"
+            onchange="this.dataset.manuallySet=this.value?'1':''">
+            <option value="">—</option><option>Online</option><option>Social Media</option>
+            <option>TV</option><option>Newspaper</option><option>Magazine</option><option>Video</option>
+          </select>
+        </div>
+        <div class="frow">
+          <div class="flbl" style="font-size:11px">WORK STATUS</div>
+          <select class="finp status-select" id="fStatus" style="font-size:12px">
+            <option value="draft">Draft — รวบรวมข้อมูล</option>
+            <option value="captured">Captured — มีภาพข่าวแล้ว</option>
+            <option value="ready">Ready — พร้อมจัดทำเอกสาร</option>
+            <option value="completed">Completed — ส่งงานแล้ว</option>
+          </select>
+        </div>
+        <!-- Collapsible HEADLINE + REMARK -->
+        <button class="man-tog" id="detailTog" onclick="togDetail()"
+          style="margin-top:4px;border-style:dashed">
+          <span style="font-size:12px">📝 HEADLINE / REMARK</span>
+          <span class="arr" id="detailArr">▼</span>
+        </button>
+        <div id="detailSec" style="display:none;flex-direction:column;gap:8px;margin-top:6px">
+          <div class="frow" style="margin-bottom:0">
+            <div class="flbl" style="font-size:11px">HEADLINE</div>
+            <textarea class="finp" id="fHead" placeholder="หัวข้อข่าว..." rows="2" style="font-size:12px"></textarea>
+          </div>
+          <div class="frow" style="margin-bottom:0">
+            <div class="flbl" style="font-size:11px">REMARK</div>
+            <input class="finp" id="fRemark" type="text" placeholder="หมายเหตุ..." style="font-size:12px">
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="form-foot">
+      <!-- Validation strip -->
+      <div id="valStrip" style="display:none;margin-bottom:10px;border-radius:8px;overflow:hidden;font-size:12px"></div>
+      <button class="btn-add" id="btnAdd" onclick="addEntry()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+        เพิ่มรายการ
+        <span style="font-size:10px;opacity:.55;margin-left:4px;font-family:var(--mono)">Enter ↵</span>
+      </button>
+      <button class="btn-sec" onclick="clearForm()">ล้างฟอร์ม</button>
+    </div>
+  </div>
+
+  <!-- TABLE -->
+  <div class="col-main">
+    <div class="tbar">
+      <input class="sbox" id="srch" placeholder="🔍 ค้นหา..." oninput="renderTable()" style="width:180px">
+      <select class="fsel" id="filt" onchange="renderTable()">
+        <option value="">All Platforms</option>
+        <option>Facebook</option><option>Instagram</option><option>YouTube</option>
+        <option>TikTok</option><option>X</option><option>Website</option><option>TV</option>
+      </select>
+      <select class="fsel" id="filtStatus" onchange="renderTable()" aria-label="กรองสถานะงาน">
+        <option value="">All Statuses</option>
+        <option value="draft">Draft</option>
+        <option value="captured">Captured</option>
+        <option value="ready">Ready</option>
+        <option value="completed">Completed</option>
+      </select>
+      <input type="date" id="filtFrom" oninput="renderTable()" title="ตั้งแต่วันที่" style="font-size:12px;padding:5px 7px;border:1.5px solid var(--bdr);border-radius:var(--r);background:var(--panel);color:var(--text1);cursor:pointer">
+      <input type="date" id="filtTo" oninput="renderTable()" title="ถึงวันที่" style="font-size:12px;padding:5px 7px;border:1.5px solid var(--bdr);border-radius:var(--r);background:var(--panel);color:var(--text1);cursor:pointer">
+      <button class="btn-clr" onclick="clearDateFilter()" id="btnClearDate" style="display:none;font-size:10px;padding:5px 8px" title="ล้างช่วงวันที่">✕ วันที่</button>
+      <span class="tcnt" id="cntLbl">0 รายการ</span>
+      <button class="btn-batch-pdf" id="batchPdfBtn" type="button" onclick="openBatchExport()" disabled>▦ Batch PDF <span id="batchSelectedCount">0</span></button>
+      <div style="position:relative;display:inline-block">
+        <button class="btn-clr" onclick="togColMenu()" id="colMenuBtn" title="เลือกคอลัมน์">⊞ คอลัมน์</button>
+        <div id="colMenu" style="display:none;position:absolute;top:calc(100%+4px);right:0;background:var(--panel);border:2px solid var(--bdr);border-radius:var(--r2);padding:10px 12px;z-index:999;box-shadow:0 8px 24px rgba(0,0,0,.12);white-space:nowrap;min-width:160px">
+          <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">แสดงคอลัมน์</div>
+          <label class="col-tog-lbl"><input type="checkbox" id="col_url" checked onchange="renderTable()"> URL</label>
+          <label class="col-tog-lbl"><input type="checkbox" id="col_fn" checked onchange="renderTable()"> File Name</label>
+          <label class="col-tog-lbl"><input type="checkbox" id="col_logo" checked onchange="renderTable()"> Logo</label>
+          <label class="col-tog-lbl"><input type="checkbox" id="col_type" checked onchange="renderTable()"> Type</label>
+          <label class="col-tog-lbl"><input type="checkbox" id="col_status" checked onchange="renderTable()"> Status</label>
+        </div>
+      </div>
+    <button class="btn-clr" onclick="clearAll()" style="color:var(--red);border-color:var(--red)">ล้างทั้งหมด</button>
+      <button class="btn-clr" onclick="openTrash()" title="เปิดถังขยะ">🗑 ถังขยะ</button>
+      <button class="btn-export" onclick="showExportModal()" style="font-size:11px;padding:7px 13px">⬇ Excel</button>
+    </div>
+    <div class="tw">
+      <table>
+        <thead id="tblHead"><tr>
+          <th class="batch-select-col"><input id="batchSelectAll" type="checkbox" onchange="toggleAllBatchRows(this.checked)" aria-label="เลือกทั้งหมด"></th>
+          <th id="th_date" onclick="sortBy('date')" style="cursor:pointer;user-select:none">DATE <span id="si_date" style="opacity:.5;font-size:10px">▼</span></th>
+          <th id="th_pub" onclick="sortBy('pub')" style="cursor:pointer;user-select:none">PUBLICATION <span id="si_pub" style="opacity:.5;font-size:10px"></span></th>
+          <th id="th_plat" onclick="sortBy('platform')" style="cursor:pointer;user-select:none">PLATFORM <span id="si_plat" style="opacity:.5;font-size:10px"></span></th>
+          <th id="th_pr" onclick="sortBy('prValue')" style="text-align:right;cursor:pointer;user-select:none">PR VALUE <span id="si_pr" style="opacity:.5;font-size:10px"></span></th>
+          <th id="thFn">FILE NAME</th>
+          <th id="thLogo">LOGO</th>
+          <th id="thType">TYPE</th>
+          <th id="thStatus">STATUS</th>
+          <th style="width:250px"></th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="sbar">
+      <div class="si"><div class="sl">รายการ</div><div class="sv" id="sCount">0</div></div>
+      <div class="sdiv"></div>
+      <div class="si"><div class="sl">Total PR</div><div class="sv g" id="sPR">฿0</div></div>
+      <div class="sdiv"></div>
+      <div class="si"><div class="sl">Facebook</div><div class="sv b" id="sFB">0</div></div>
+      <div class="si"><div class="sl">Instagram</div><div class="sv b" id="sIG">0</div></div>
+      <div class="si"><div class="sl">Website</div><div class="sv b" id="sWeb">0</div></div>
+      <div class="si"><div class="sl">YT/TV</div><div class="sv b" id="sVid">0</div></div>
+      <div class="si"><div class="sl">อื่นๆ</div><div class="sv b" id="sOther">0</div></div>
+      <div class="sdiv"></div>
+      <div class="si"><div class="sl">ไม่พบ DB</div><div class="sv" id="sWarn" style="color:var(--red)">0</div></div>
+    </div>
+  </div>
+
+  <!-- QUICK DB -->
+  <div class="col-qdb">
+    <div class="qdb-hdr">
+      <h3>➕ เพิ่มสื่อลง DB</h3>
+      <p>เพิ่มหรือจัดการใน<br>แท็บ "ฐานข้อมูล"</p>
+    </div>
+    <div class="qdb-body">
+      <div class="qfld"><label>Publication</label><input class="qinp" id="qPub" type="text" placeholder="ชื่อสื่อ"></div>
+      <div class="qfld"><label>Platform และตัวย่อ</label>
+        <div class="platform-select-row">
+          <select class="qinp" id="qPlat"><option>Website</option></select>
+          <button class="platform-manage-btn" type="button" onclick="openPlatformManager()" title="เพิ่มหรือแก้ไข Platform และตัวย่อ">＋</button>
+        </div>
+      </div>
+      <div class="qfld"><label>PR Value</label><input class="qinp" id="qVal" type="text" placeholder="360000"></div>
+      <button class="btn-qadd" onclick="qAdd()">+ เพิ่มลง DB</button>
+      <button class="media-logo-manage" type="button" onclick="openLogoManager()">เพิ่มสื่อพร้อมโลโก้</button>
+      <div style="padding-top:12px;border-top:1px solid var(--bdr);margin-top:4px">
+        <div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px">เพิ่มล่าสุด</div>
+        <div id="dbRecent"><div class="rec-empty">ยังไม่มี</div></div>
+      </div>
+    </div>
+    <div class="platform-quick-summary">
+      <div><strong>🏷 Platform Registry</strong><span id="customPlatChips">ยังไม่มี Platform ที่เพิ่มเอง</span></div>
+      <button type="button" onclick="openPlatformManager()">จัดการ</button>
+    </div>
+    <div class="qdb-foot">
+      <button class="btn-sec" onclick="sv('db')" style="width:100%;margin-top:0;font-size:12px">จัดการ DB ทั้งหมด →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ DB VIEW ═══ -->
+<div class="app" id="vDb" style="display:none;padding:16px">
+  <div class="dbfv" style="background:var(--panel);border-radius:var(--r);border:1px solid var(--bdr);box-shadow:0 4px 20px rgba(0,0,0,.05);overflow:hidden">
+    <!-- DB Sub-tabs -->
+    <div style="display:flex;gap:2px;padding:10px 14px;border-bottom:1px solid var(--bdr);background:var(--bdr2)">
+      <button class="sbtn dbtab on" id="dbtab_browse" onclick="switchDBTab('browse')" style="padding:5px 12px">▦ Media Master Data</button>
+      <button class="sbtn dbtab" id="dbtab_manager" onclick="switchDBTab('manager')" style="padding:5px 12px">⇅ Import & Sync</button>
+    </div>
+
+    <!-- Browse Panel -->
+    <div id="dbpanel_browse">
+    <div class="media-heading"><div><small>CLIPKIT / MEDIA DATABASE</small><h1>Media Master Data</h1><p>ค้นหา ปรับค่า PR และติดตามการบันทึกข้อมูลสื่อในที่เดียว</p></div><div class="media-overview"><span>รายการสื่อทั้งหมด</span><strong id="mediaOverviewTotal">—</strong><small id="mediaOverviewSync">ตรวจสอบสถานะ Cloud…</small></div></div>
+    <div class="db-tbar">
+      <input class="sbox" id="dbSrch" placeholder="ค้นหา..." oninput="changeDBPage(0)" style="width:200px">
+      <select class="fsel" id="dbFPl" onchange="changeDBPage(0)">
+        <option value="">All</option><option>Website</option><option>Facebook</option>
+        <option>Instagram</option><option>YouTube</option><option>TikTok</option>
+        <option>X</option><option>LINE TODAY</option><option>LINE</option><option>TV</option>
+      </select>
+      <select class="fsel" id="dbSrc" onchange="changeDBPage(0)">
+        <option value="">All Sources</option>
+        <option value="builtin">Built-in</option><option value="custom">เพิ่มเอง</option><option value="imported">Import</option>
+      </select>
+      <span class="tcnt" id="dbCnt"></span>
+      <button class="sbtn" id="loadDBBtn" onclick="loadDBFromSheets()" style="display:none;background:rgba(5,150,105,.1);color:#065f46;border-color:#6ee7b7" title="โหลด Publication DB จาก Google Sheets">☁ โหลด DB</button>
+      <button class="sbtn" onclick="exportCustomCSV()">⬇ CSV</button>
+      <button class="sbtn" onclick="openLogoManager()">จัดการโลโก้สื่อ</button>
+    </div>
+    <!-- Username mapping -->
+    <div class="umap-hdr" onclick="togUmap()">
+      <span style="font-size:12px;font-weight:600">🔗 Username → ชื่อสื่อ</span>
+      <span class="tcnt" id="umapCount"></span>
+      <span style="margin-left:auto;font-size:11px;color:var(--text3)" id="umapArrow">▼ ดู/จัดการ</span>
+    </div>
+    <div class="umap-body" id="umapBody">
+      <div style="font-size:11px;color:var(--text2);margin-bottom:9px">ระบบบันทึกอัตโนมัติทุกครั้งที่กรอก — เพิ่มเองได้ด้านล่าง</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <input class="sbox" id="umUsername" placeholder="@username" style="width:120px;font-family:var(--mono);font-size:11px">
+        <select class="fsel" id="umPlat"><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>X</option><option>YouTube</option><option>Lemon8</option><option>Threads</option></select>
+        <input class="sbox" id="umPub" placeholder="ชื่อสื่อ เช่น Hunsa" style="width:140px">
+        <button class="btn-qadd" onclick="umAdd()" style="padding:6px 12px;white-space:nowrap">+ บันทึก</button>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <tbody id="umapRows"></tbody>
+      </table>
+      <div id="umapEmpty" style="font-size:11px;color:var(--text3);text-align:center;padding:10px">ยังไม่มี mapping</div>
+    </div>
+    <div class="db-addrow">
+      <span style="font-size:10px;font-weight:700;color:var(--text3);white-space:nowrap">+ เพิ่ม:</span>
+      <input class="sbox" id="dbPub" type="text" placeholder="Publication" style="width:170px">
+      <select class="fsel" id="dbPlat" style="max-width:150px"><option>Website</option></select>
+      <button class="platform-manage-btn compact" type="button" onclick="openPlatformManager()" title="จัดการ Platform">＋</button>
+      <input class="sbox" id="dbVal" type="text" placeholder="PR Value" style="width:90px">
+      <button class="btn-qadd" onclick="dbAdd()" style="padding:7px 14px;white-space:nowrap">+ เพิ่ม</button>
+    </div>
+    <div class="dbwrap">
+      <table>
+        <thead><tr><th>PUBLICATION</th><th>PLATFORM</th><th style="text-align:right">PR VALUE</th><th>แหล่ง</th><th>Cloud</th><th>จัดการ</th></tr></thead>
+        <tbody id="dbBody"></tbody>
+      </table>
+    </div>
+    <nav class="db-pages" aria-label="หน้ารายชื่อสื่อ"><button id="dbPagePrev" type="button" onclick="changeDBPage(dbPage-1)">← ก่อนหน้า</button><span id="dbPageStatus" role="status"></span><button id="dbPageNext" type="button" onclick="changeDBPage(dbPage+1)">ถัดไป →</button></nav>
+    </div><!-- /dbpanel_browse -->
+
+    <!-- Data Manager Panel -->
+    <div id="dbpanel_manager" style="display:none;flex:1;overflow-y:auto;padding:20px">
+      <label class="iz" id="iz">
+        <input type="file" accept=".xlsx,.xls,.csv" onchange="importFile(event)">
+        <div class="iz-t">📂 อัปโหลด Excel/CSV นำเข้า DB</div>
+        <div class="iz-s">ลากวางหรือคลิก · ตรวจสอบรายการก่อนบันทึก</div>
+      </label>
+      <div class="ires" id="ires"></div>
+
+      <!-- Stats Row -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" id="dmStats">
+        <div class="dm-stat" id="dm_total"><div class="dm-sl">Total Custom</div><div class="dm-sv" id="dmv_total">—</div></div>
+        <div class="dm-stat dm-warn" id="dm_dups"><div class="dm-sl">Duplicates</div><div class="dm-sv" id="dmv_dups">—</div></div>
+        <div class="dm-stat dm-err" id="dm_invalid"><div class="dm-sl">Invalid</div><div class="dm-sv" id="dmv_invalid">—</div></div>
+        <div class="dm-stat dm-ok" id="dm_sync"><div class="dm-sl">Last Sync</div><div class="dm-sv" id="dmv_sync" style="font-size:11px">ยังไม่เคย</div></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
+        <select id="dmSheetsMode" class="fsel" title="โหมดส่งข้อมูล" style="max-width:180px"><option value="append">Append · เฉพาะรายการใหม่</option><option value="update">Update · แสดงรายการเปลี่ยน</option><option value="overwrite">Advanced · Overwrite</option></select>
+        <button class="dm-btn dm-btn-blue" onclick="dmReviewSheets()"><span>🔎</span><span>ตรวจสอบก่อนส่ง</span></button>
+        <button class="dm-btn" onclick="dmExportAll()">
+          <span>⬆</span><span>Export ทั้งหมดขึ้น Sheets</span>
+        </button>
+        <button class="dm-btn dm-btn-green" onclick="dmSyncFromSheets()">
+          <span>⬇</span><span>Sync จาก Sheets</span>
+        </button>
+        <button class="dm-btn dm-btn-blue" id="dmOpenSheetBtn" onclick="dmOpenSheet()" style="display:none">
+          <span>📊</span><span>Open Google Sheet</span>
+        </button>
+        <button class="dm-btn" onclick="dmRunAudit()">
+          <span>🔍</span><span>Audit Duplicates</span>
+        </button>
+      </div>
+
+      <!-- Sync Log -->
+      <div id="dmLog" style="display:none;background:var(--bdr2);border:1px solid var(--bdr);border-radius:var(--r2);padding:14px;margin-bottom:16px;font-size:12px;line-height:1.8;font-family:var(--mono)"></div>
+      <div id="dmSheetsReview" style="display:none;background:#f8fafc;border:1px solid var(--bdr);border-radius:var(--r2);padding:14px;margin-bottom:16px">
+        <strong>Sheets review</strong><div id="dmSheetsReviewBody" style="font-size:12px;margin-top:8px"></div>
+      </div>
+
+      <!-- Audit Results -->
+      <div id="dmAudit" style="display:none">
+        <div style="font-size:13px;font-weight:800;margin-bottom:10px">🔍 Audit Results</div>
+        <div id="dmAuditBody"></div>
+      </div>
+      <section class="archived-media"><h3>รายการสื่อที่ Archive</h3><div id="archivedMediaList">ไม่มีรายการที่ Archive</div></section>
+
+    </div><!-- /dbpanel_manager -->
+
+  </div>
+</div>
+
+<!-- Phase 2 Capture Workspace -->
+<div id="captureModal" class="modal-shell" style="display:none" role="dialog" aria-modal="true" aria-labelledby="captureTitle" onpaste="onCapturePaste(event)">
+  <div class="capture-workspace">
+    <header class="capture-head">
+      <div class="capture-kicker">Phase 2 · Evidence to PDF</div>
+      <div class="capture-title-row"><div><h2 id="captureTitle"><span id="capturePub">Publication</span></h2><p id="captureMeta"></p></div><button type="button" class="capture-close" onclick="closeCapture()" aria-label="ปิด">×</button></div>
+      <div class="capture-source-bar"><div><span>SOURCE</span><strong id="captureSource"></strong></div><button type="button" onclick="openCaptureSource()">เปิดหน้าข่าว ↗</button></div>
+    </header>
+    <div class="capture-body">
+      <aside class="capture-sidebar">
+        <div class="capture-step"><b>1</b><div><strong>เปิดหน้าข่าว</strong><span>แคปหน้าจอจากเบราว์เซอร์</span></div></div>
+        <div class="capture-step"><b>2</b><div><strong>วางหรืออัปโหลด</strong><span>รองรับหลายภาพและภาพยาว</span></div></div>
+        <div class="capture-step"><b>3</b><div><strong>สร้าง PDF</strong><span>ระบบแบ่งหน้าและตั้งชื่อให้</span></div></div>
+        <label class="capture-drop" id="capturePasteZone" tabindex="0">
+          <input id="captureInput" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange="onCaptureInput(event)">
+          <span class="capture-drop-icon">⌘V</span><strong>วางภาพที่นี่</strong><small>กด Ctrl/Cmd+V หรือเลือกไฟล์</small><em>เลือกภาพ</em>
+        </label>
+        <div class="capture-storage-note">ภาพถูกเก็บในเบราว์เซอร์เครื่องนี้ และรวมอยู่ใน ZIP Backup</div>
+      </aside>
+      <main class="capture-main">
+        <div class="capture-toolbar"><div><strong>Capture pages</strong><span id="captureCount">0 ภาพ</span></div><div class="capture-toolbar-options"><input id="captureCover" type="checkbox" checked hidden><select id="captureTemplate" aria-label="รูปแบบ PDF"><option value="news">NEWSCLIPPING · Letter</option><option value="standard">NEWSCLIPPING · A4</option></select><select id="captureQuality" aria-label="คุณภาพ PDF"><option value="standard">มาตรฐาน</option><option value="high">คุณภาพสูง</option></select></div></div>
+        <div id="captureEmpty" class="capture-empty"><div>▧</div><strong>ยังไม่มีภาพข่าว</strong><span>เปิดหน้าข่าวแล้ววางภาพแคป หรือเลือกไฟล์จากเครื่อง</span></div>
+        <div id="captureList" class="capture-list"></div>
+      </main>
+    </div>
+    <footer class="capture-footer"><div><span>PDF FILE</span><strong id="captureFileName"></strong><div id="captureStatus" class="capture-status" style="display:none"></div></div><div class="capture-footer-actions"><button type="button" class="capture-secondary" onclick="closeCapture()">ปิด</button><button type="button" class="capture-export" id="captureExportBtn" onclick="exportCapturePDF()" disabled>ตรวจ Preview และสร้าง PDF</button></div></footer>
+  </div>
+</div>
+
+<!-- Platform Registry Modal -->
+<div id="platformModal" class="modal-shell" style="display:none" role="dialog" aria-modal="true" aria-labelledby="platformModalTitle">
+  <div class="platform-manager-card">
+    <div class="platform-manager-head">
+      <div><div id="platformModalTitle">🏷 Platform Registry</div><p>ชื่อ Platform และตัวย่อที่ใช้สร้าง Full Key / ชื่อไฟล์</p></div>
+      <button type="button" onclick="closePlatformManager()" aria-label="ปิด">×</button>
+    </div>
+    <div class="platform-manager-grid">
+      <section class="platform-form-panel">
+        <div class="settings-section-title" id="pmFormTitle">เพิ่ม Platform ใหม่</div>
+        <label class="settings-label" for="pmName">ชื่อ Platform</label>
+        <input class="finp" id="pmName" maxlength="40" placeholder="เช่น Bluesky" oninput="updatePlatformPreview()">
+        <label class="settings-label" for="pmDbCode">ตัวย่อ DB</label>
+        <input class="finp" id="pmDbCode" maxlength="20" placeholder="เช่น BS" oninput="updatePlatformPreview()">
+        <div class="settings-help">เว้นว่างได้สำหรับ Website เพื่อไม่ต่อท้ายชื่อสื่อ</div>
+        <label class="settings-label" for="pmFileCode">ตัวย่อชื่อไฟล์</label>
+        <input class="finp" id="pmFileCode" maxlength="20" placeholder="เช่น BS" oninput="updatePlatformPreview()">
+        <div class="settings-help">เว้นว่างเพื่อใช้ชื่อ Platform เต็มในชื่อไฟล์</div>
+        <div class="platform-preview"><span id="pmDbPreview">ตัวอย่าง: Publication</span><span id="pmFilePreview">ชื่อไฟล์: 260806_Publication-BS.pdf</span></div>
+        <div class="platform-form-actions">
+          <button type="button" class="platform-save-btn" onclick="savePlatformDefinition()">บันทึก Platform</button>
+          <button type="button" class="sbtn" id="pmCancelEdit" onclick="resetPlatformForm()" style="display:none">ยกเลิกแก้ไข</button>
+        </div>
+      </section>
+      <section class="platform-list-panel">
+        <div class="platform-list-note">แก้ชื่อหรือตัวย่อได้ทันที ข้อมูลเดิมจะถูกอัปเดตตาม Registry</div>
+        <div id="platformRegistryList" class="platform-registry-list"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal-shell" style="display:none" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="settings-card">
+    <div id="settingsTitle" style="font-size:16px;font-weight:800;margin-bottom:4px">⚙ ตั้งค่า ClipKit</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:18px">กำหนดรูปแบบงานของโปรเจกต์ สำรองข้อมูล และเชื่อมต่อ Google Sheets</div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <section class="settings-section">
+        <div class="settings-section-title">Project output</div>
+        <label class="settings-label" for="cfgProjectName">ชื่อโปรเจกต์ / ลูกค้า</label>
+        <input class="finp" type="text" id="cfgProjectName" maxlength="60" placeholder="เช่น MMAD">
+        <label class="settings-label" for="cfgFilePattern">รูปแบบชื่อไฟล์ PDF</label>
+        <input class="finp" type="text" id="cfgFilePattern" value="{YYMMDD}_{Publication}{PlatformSuffix}.pdf" placeholder="{YYMMDD}_{Publication}{PlatformSuffix}.pdf" style="font-family:var(--mono);font-size:11px">
+        <div class="settings-help">ใช้ได้: {YYMMDD}, {Publication}, {PlatformSuffix}, {Platform}, {Project} · ตัวอย่าง <span id="cfgFilePreview">260806_Zipeventapp.com.pdf</span></div>
+        <div class="output-folder-card">
+          <div><strong id="cfgOutputFolderTitle">โฟลเดอร์ปลายทางของโปรเจกต์</strong><span id="cfgOutputFolderStatus">ยังไม่ได้เลือก · ใช้ Download ปกติ</span></div>
+          <div><button class="settings-action compact" type="button" onclick="p2ChooseProjectFolder()">เลือกโฟลเดอร์</button><button class="settings-action compact subtle" type="button" onclick="p2ClearProjectFolder()">ยกเลิก</button></div>
+        </div>
+        <label class="settings-check"><input id="cfgSeparatePdf" type="checkbox"> แยก PDF ไว้ในโฟลเดอร์ PDF</label>
+        <label class="settings-check"><input id="cfgSeparateExcel" type="checkbox"> แยก Excel/CSV ไว้ในโฟลเดอร์ Excel</label>
+        <label class="settings-check"><input id="cfgSeparateBackup" type="checkbox"> แยก Backup ไว้ในโฟลเดอร์ Backup</label>
+        <label class="settings-label" for="cfgDuplicateMode">เมื่อชื่อไฟล์ซ้ำ</label>
+        <select class="finp" id="cfgDuplicateMode"><option value="suffix">เติม _02, _03 อัตโนมัติ</option><option value="ask">ถามก่อนเขียนทับ</option><option value="overwrite">เขียนทับ</option></select>
+      </section>
+      <section class="settings-section phase2-settings">
+        <div class="settings-section-title">NEWSCLIPPING · Letter</div>
+        <label class="settings-label" for="cfgNewsTitle">ข้อความส่วนหัว</label>
+        <input class="finp" type="text" id="cfgNewsTitle" maxlength="40" placeholder="NEWSCLIPPING">
+        <label class="settings-label" for="cfgPrFormat">รูปแบบ PR Value</label>
+        <select class="finp" id="cfgPrFormat"><option value="number">150,000</option><option value="baht-prefix">฿150,000</option><option value="baht-suffix">150,000 บาท</option></select>
+        <div class="asset-setting-grid">
+          <div class="asset-setting-card"><label class="settings-label">โลโก้ลูกค้า · มุมขวาบน</label><div class="asset-setting-row"><div class="asset-thumb" id="cfgClientLogoPreview">ยังไม่มี</div><div class="asset-action-stack"><label class="settings-action compact">เพิ่ม / เปลี่ยน<input id="cfgClientLogoInput" type="file" accept="image/*" hidden onchange="uploadProjectAsset(event,'client')"></label><button class="settings-action compact subtle" type="button" onclick="clearProjectAsset('client')">นำออก</button></div></div></div>
+          <div class="asset-setting-card"><label class="settings-label">โลโก้บริษัท · กึ่งกลางด้านล่าง</label><div class="asset-setting-row"><div class="asset-thumb checker" id="cfgAgencyLogoPreview">ยังไม่มี</div><div class="asset-action-stack"><label class="settings-action compact">เพิ่ม / เปลี่ยน<input id="cfgAgencyLogoInput" type="file" accept="image/*" hidden onchange="uploadProjectAsset(event,'agency')"></label><button class="settings-action compact subtle" type="button" onclick="clearProjectAsset('agency')">ไม่แสดง</button></div></div><select class="finp asset-library-select" id="cfgAgencyLogoSelect" onchange="previewAgencySelection()"><option value="none">ไม่แสดง</option></select><button class="asset-default-action" type="button" onclick="setAgencyAsGlobal()">ใช้โลโก้นี้เป็นค่าเริ่มต้นบริษัท</button></div>
+        </div>
+        <label class="logo-transparency-toggle"><input id="cfgLogoTransparent" type="checkbox"> <span><strong>พื้นหลังโลโก้โปร่งใส</strong><small>ตัดเฉพาะพื้นสีขาวของโลโก้สื่อ ลูกค้า และบริษัท โดยไม่แก้ไฟล์ต้นฉบับ</small></span></label>
+        <div class="logo-import-box"><div><strong>คลังโลโก้สื่อ</strong><span id="logoLibrarySummary">ยังไม่ได้นำเข้าโฟลเดอร์</span></div><div><label class="settings-action compact">นำเข้าโฟลเดอร์<input id="logoFolderInput" type="file" webkitdirectory multiple accept="image/*" hidden onchange="importLogoFolder(event)"></label><button class="settings-action compact" type="button" onclick="openLogoManager()">จัดการคลัง</button></div></div>
+      </section>
+      <section class="settings-section">
+        <div class="settings-section-title">Data safety</div>
+        <div class="health-card" id="migrationRecoveryCard">
+          <div class="health-card-head"><div><strong>Migration recovery</strong><span id="migrationRecoveryStatus">ยังไม่ได้ตรวจสอบ</span></div><button class="settings-action compact" type="button" onclick="refreshMigrationRecovery()">ตรวจสอบ</button></div>
+          <div id="migrationRecoveryDetails" class="settings-help">สถานะการย้ายข้อมูลและช่วงเวลาย้อนกลับจะแสดงที่นี่</div>
+          <div class="health-actions"><button id="migrationRollbackBtn" class="settings-action compact subtle" type="button" onclick="rollbackMigrationRecovery()" disabled>ย้อนกลับจาก Safety Snapshot</button><button id="migrationAcknowledgeBtn" class="settings-action compact subtle" type="button" onclick="acknowledgeMigrationRecovery()" disabled>ยืนยัน Cutover</button><button id="migrationCleanupBtn" class="settings-action compact subtle" type="button" onclick="requestLegacyCleanup()" disabled>ล้างข้อมูล Legacy</button></div>
+        </div>
+        <div class="health-card" id="storageHealthCard">
+          <div class="health-card-head"><div><strong>สุขภาพข้อมูลและพื้นที่จัดเก็บ</strong><span id="storageHealthStatus">ยังไม่ได้ตรวจสอบ</span></div><button class="settings-action compact" type="button" onclick="refreshStorageHealth()">ตรวจสอบ</button></div>
+          <div class="health-grid"><div><small>Database</small><b id="healthDbStatus">—</b></div><div><small>Migration</small><b id="healthMigrationStatus">—</b></div><div><small>Storage</small><b id="healthStorageStatus">—</b></div><div><small>Persistence</small><b id="healthPersistenceStatus">—</b></div></div>
+          <div id="healthUsage" class="settings-help">กดตรวจสอบเพื่อดูพื้นที่ใช้งานและรายการที่ควรทำความสะอาด</div>
+          <div class="health-actions"><button class="settings-action compact subtle" type="button" onclick="runDeepHealthAudit()">Deep Audit</button><button class="settings-action compact subtle" type="button" onclick="requestStoragePersistence()">ขอสิทธิ์เก็บข้อมูลถาวร</button></div>
+          <div id="healthAuditResults" class="health-results" hidden></div>
+        </div>
+        <div class="settings-actions">
+          <label class="settings-help" style="display:flex;align-items:center;gap:8px">ขอบเขต <select id="backupScope"><option value="all">ข้อมูลทั้งหมด</option><option value="projects">Projects และข่าว</option><option value="assets">โลโก้และภาพ</option></select></label>
+          <label class="settings-help" style="display:flex;align-items:center;gap:8px">รหัสผ่าน (ถ้ามี) <input id="backupPassword" type="password" placeholder="ไม่บังคับ"></label>
+          <button class="settings-action" type="button" onclick="exportBackup()">⬇ สำรองข้อมูล</button>
+          <button class="settings-action" type="button" onclick="document.getElementById('restoreInput').click()">⬆ กู้คืนข้อมูล</button>
+          <input id="restoreInput" type="file" accept="application/json,.json,application/zip,.zip" hidden onchange="restoreBackup(event)">
+        </div>
+        <div id="backupInspection" class="settings-help" hidden></div>
+        <div class="settings-help">ZIP Backup รวมทุก Project, Capture และคลังโลโก้ แต่ไม่บันทึก Secret Key</div>
+      </section>
+      <section class="settings-section cloud-settings" id="cloudSettingsSection">
+        <div class="settings-section-title">Supabase Cloud · Pilot</div>
+        <div class="cloud-settings-intro">ข้อมูลตารางจะใช้ Supabase เป็นแหล่งข้อมูลหลัก ส่วน Capture, โลโก้ และ PDF ยังอยู่เฉพาะเครื่องใน Pilot</div>
+        <label class="settings-label" for="cfgSupabaseUrl">Project URL</label>
+        <input class="finp" type="url" id="cfgSupabaseUrl" placeholder="https://your-project.supabase.co" autocomplete="off">
+        <label class="settings-label" for="cfgSupabaseKey">Publishable Key</label>
+        <input class="finp" type="password" id="cfgSupabaseKey" placeholder="sb_publishable_..." autocomplete="off">
+        <div class="settings-help">ใส่ได้เฉพาะ Publishable Key · ห้ามใช้ Secret Key หรือ Service Role</div>
+        <label class="settings-label" for="cfgCloudWorkspaceName">ชื่อ Workspace</label>
+        <input class="finp" type="text" id="cfgCloudWorkspaceName" value="ClipKit" maxlength="80">
+        <div class="cloud-config-actions">
+          <button class="settings-action" type="button" onclick="saveCloudConfiguration()">บันทึกและเชื่อมต่อ</button>
+          <button class="settings-action subtle" type="button" onclick="disableCloudConfiguration()">ปิด Cloud</button>
+        </div>
+        <div class="cloud-connection-card" id="cloudConnectionCard">
+          <div><strong id="cloudSettingsStatus">Cloud ยังไม่เปิดใช้</strong><span id="cloudSettingsAccount">ข้อมูลยังอยู่ในเครื่องนี้</span></div>
+          <div><button class="settings-action compact" type="button" onclick="openCloudLogin()">เข้าสู่ระบบ</button><button class="settings-action compact subtle" type="button" onclick="logoutCloud()">Logout</button></div>
+        </div>
+        <div class="cloud-migration-card">
+          <strong>ย้ายข้อมูลเครื่องนี้ขึ้น Cloud</strong>
+          <span>ระบบจะตรวจ Migration/Integrity ก่อน และอัปโหลดเฉพาะข้อมูลตาราง</span>
+          <label class="settings-check"><input id="cloudBackupConfirmed" type="checkbox"> ฉันสร้างและตรวจ ZIP Backup แล้ว</label>
+          <progress id="cloudMigrationProgress" value="0" max="100"></progress>
+          <div id="cloudMigrationDetail" class="settings-help">ยังไม่ได้เริ่ม</div>
+          <div id="cloudPendingDetail" class="settings-help" role="status">ไม่มีรายการรอ Sync</div>
+          <div id="cloudConflictPanel" class="cloud-conflict-panel" hidden>
+            <strong>ข้อมูลถูกแก้จากอีกเครื่อง</strong>
+            <div id="cloudConflictName"></div>
+            <div class="cloud-conflict-compare"><div><small>ข้อมูลในเครื่องนี้</small><b id="cloudConflictLocal"></b></div><div><small>ข้อมูลบน Cloud</small><b id="cloudConflictRemote"></b></div></div>
+            <div id="cloudConflictHint" class="settings-help"></div>
+            <div class="cloud-config-actions" id="cloudConflictActions"><button class="settings-action compact" type="button" onclick="resolveMediaConflict('local')">เก็บค่าในเครื่อง</button><button class="settings-action compact subtle" type="button" onclick="resolveMediaConflict('cloud')">ใช้ค่า Cloud</button></div>
+          </div>
+          <button id="cloudRetryBtn" class="settings-action compact" type="button" onclick="retryCloudSync()" hidden>Retry ข้อมูลที่ยังไม่ขึ้น Cloud</button>
+          <div class="cloud-config-actions"><button class="settings-action" type="button" onclick="migrateLocalDataToCloud()">เริ่มย้ายข้อมูล</button><button class="settings-action subtle" type="button" onclick="refreshFromCloud()">Refresh จาก Cloud</button></div>
+        </div>
+      </section>
+      <section class="settings-section">
+        <div class="settings-section-title">Google Sheets</div>
+      <div>
+        <label style="font-size:11px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px">Apps Script Web App URL</label>
+        <input class="finp" type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" style="font-size:11px;padding:8px 10px;font-family:var(--mono)">
+        <div style="font-size:10px;color:var(--text3);margin-top:3px">ได้จาก Apps Script → Deploy → Web App</div>
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px">Secret Key</label>
+        <input class="finp" type="password" id="cfgSecret" placeholder="รหัสลับที่ตั้งไว้ใน Apps Script" style="font-size:12px;padding:8px 10px">
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px">Google Sheet URL <span style="font-weight:400;color:var(--text3)">(สำหรับปุ่ม Open Sheet)</span></label>
+        <input class="finp" type="text" id="cfgSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/..." style="font-size:11px;padding:8px 10px;font-family:var(--mono)">
+      </div>
+      <div id="cfgStatus" style="font-size:12px;display:none;padding:8px 12px;border-radius:7px"></div>
+      </section>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:18px">
+      <button onclick="saveSettings()" style="flex:1;background:var(--grad);color:#fff;border:none;padding:10px;border-radius:var(--r2);font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font)">บันทึก</button>
+      <button onclick="closeSettings()" style="background:none;border:2px solid var(--bdr);color:var(--text2);padding:10px 16px;border-radius:var(--r2);font-size:13px;cursor:pointer;font-family:var(--font)">ปิด</button>
+    </div>
+  </div>
+</div>
+
+<!-- Supabase Login -->
+<div id="cloudLoginModal" class="modal-shell cloud-login-shell" style="display:none" role="dialog" aria-modal="true" aria-labelledby="cloudLoginTitle">
+  <form class="cloud-login-card" onsubmit="submitCloudLogin(event)">
+    <div class="cloud-login-brand"><span>☁</span><div><h2 id="cloudLoginTitle">ClipKit Cloud</h2><p>เข้าสู่ระบบด้วยบัญชีที่สร้างไว้ใน Supabase</p></div></div>
+    <label for="cloudLoginEmail">Email</label>
+    <input class="finp" id="cloudLoginEmail" type="email" autocomplete="username" required>
+    <label for="cloudLoginPassword">Password</label>
+    <input class="finp" id="cloudLoginPassword" type="password" autocomplete="current-password" required>
+    <div id="cloudLoginError" class="cloud-login-error" hidden></div>
+    <button class="cloud-login-submit" id="cloudLoginSubmit" type="submit">เข้าสู่ระบบ</button>
+    <button class="cloud-login-cancel" type="button" onclick="closeCloudLogin()">ใช้ข้อมูล Local ต่อ</button>
+  </form>
+</div>
+
+<!-- NEWSCLIPPING Preview -->
+<div id="pdfPreviewModal" class="modal-shell phase2-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pdfPreviewTitle">
+  <div class="pdf-preview-workspace">
+    <header class="pdf-preview-head"><div><span id="pdfPreviewEyebrow">LETTER PROOF</span><h2 id="pdfPreviewTitle">NEWSCLIPPING Preview</h2><p id="pdfPreviewMeta"></p></div><button type="button" onclick="closePdfPreview()" aria-label="ปิด">×</button></header>
+    <div class="pdf-preview-layout">
+      <aside class="pdf-preview-controls">
+        <label>Publication<input id="previewPublication" type="text" oninput="queuePdfPreviewRender()"></label>
+        <label>Date<input id="previewDate" type="date" oninput="queuePdfPreviewRender()"></label>
+        <label>Link<textarea id="previewLink" rows="3" oninput="queuePdfPreviewRender()"></textarea></label>
+        <label>PR Value<input id="previewPrValue" type="number" oninput="queuePdfPreviewRender()"></label>
+        <label id="previewDurationWrap" style="display:none">Duration<input id="previewDuration" type="text" oninput="queuePdfPreviewRender()"></label>
+        <div class="preview-logo-state" id="previewLogoState"></div>
+        <div class="preview-quality-state" id="previewQualityState"></div>
+        <label>Template<select id="previewTemplate" onchange="queuePdfPreviewRender()"><option value="news">NEWSCLIPPING · Letter</option><option value="standard">NEWSCLIPPING · A4</option></select></label>
+        <label>คุณภาพ<select id="previewQuality" onchange="queuePdfPreviewRender()"><option value="standard">มาตรฐาน</option><option value="high">คุณภาพสูง</option></select></label>
+        <button class="preview-secondary" type="button" onclick="closePdfPreview()">กลับไปปรับภาพ</button>
+      </aside>
+      <main class="pdf-proof-stage"><div id="pdfPreviewBusy" class="pdf-preview-busy">กำลังจัดหน้า…</div><div id="pdfPageList" class="pdf-page-list"></div></main>
+    </div>
+    <footer class="pdf-preview-footer"><div><strong id="pdfPreviewFileName"></strong><span id="pdfPreviewStatus"></span></div><div class="preview-save-actions"><button class="preview-secondary" type="button" onclick="p2ChooseExportFolderOnce()">เลือกโฟลเดอร์ครั้งนี้</button><button class="capture-export" id="pdfDownloadBtn" type="button" onclick="downloadPreviewPdf()">บันทึก PDF</button></div></footer>
+  </div>
+</div>
+
+<!-- Non-destructive image editor -->
+<div id="imageEditModal" class="modal-shell phase2-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="imageEditTitle">
+  <div class="image-editor">
+    <header class="image-editor-head">
+      <div><span>PREPRESS / IMAGE PLACEMENT</span><h2 id="imageEditTitle">จัดวางภาพบนหน้ากระดาษ</h2><p id="imageEditorMeta"></p></div>
+      <button type="button" onclick="closeImageEditor()" aria-label="ปิด">×</button>
+    </header>
+    <div class="image-editor-body">
+      <section class="image-editor-stage" id="imageEditorStage">
+        <div class="editor-stage-toolbar">
+          <div class="editor-view-switch" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="layout" onclick="setEditorView('layout')">หน้ากระดาษ</button></div>
+          <div class="editor-zoom"><span>VIEW</span><button type="button" onclick="setEditorZoom(64)">พอดีหน้า</button><button type="button" onclick="setEditorZoom(92)">พอดีกว้าง</button><button type="button" onclick="adjustEditorZoom(-10)" aria-label="ย่อมุมมอง">−</button><output id="editorZoomValue">75%</output><button type="button" onclick="adjustEditorZoom(10)" aria-label="ขยายมุมมอง">+</button></div>
+        </div>
+        <div class="editor-layout-viewport" id="editorLayoutViewport"><div class="editor-page-list" id="imageEditorPageList"></div></div>
+        <div class="editor-source-viewport" id="editorSourceViewport" hidden>
+          <div class="image-frame-shell"><div class="image-frame-ruler"><span>0</span><strong>CAPTURE WIDTH · 500 PT</strong><span>500</span></div><div class="image-frame-content" id="imageFrameContent"><div class="image-scaled-preview" id="imageScaledPreview"><img id="imageEditorPreview" alt="ภาพสำหรับปรับแต่ง"><div id="imageBreakLayer"></div></div></div></div>
+        </div>
+      </section>
+      <aside class="editor-inspector">
+        <section class="inspector-section inspector-primary">
+          <div class="inspector-heading"><div><span>01</span><strong>ตำแหน่งและขนาด</strong></div><output id="imageScaleSummary">100% · 500 pt</output></div>
+          <label class="editor-field-label" for="imageScaleRange">ขนาดภาพใน PDF</label>
+          <input id="imageScaleRange" type="range" min="25" max="100" step="1" value="100" oninput="setEditedScale(this.value)">
+          <div class="editor-value-row"><div class="manual-scale-input"><input id="imageScalePercent" type="number" min="25" max="100" step="1" value="100" oninput="setEditedScale(this.value)"><span>%</span></div><div class="scale-presets"><button type="button" onclick="setEditedScale(50)">50</button><button type="button" onclick="setEditedScale(60)">60</button><button type="button" onclick="setEditedScale(65)">65</button><button type="button" onclick="setEditedScale(75)">75</button><button type="button" onclick="setEditedScale(100)">100</button></div></div>
+          <div class="editor-rule"></div>
+          <div class="offset-heading"><label class="editor-field-label" for="imageOffsetRange">ระยะจากขอบบนหน้าแรก</label><output id="imageOffsetSummary">Y +0 pt</output></div>
+          <input id="imageOffsetRange" type="range" min="0" max="480" step="1" value="0" oninput="setEditedOffset(this.value)">
+          <div class="offset-controls"><div class="manual-scale-input"><input id="imageOffsetPt" type="number" min="0" max="480" step="1" value="0" oninput="setEditedOffset(this.value)"><span>pt</span></div><button type="button" onclick="setEditedOffset(0)">ชิดบน</button><button type="button" onclick="setEditedOffset(24)">+24</button><button type="button" onclick="setEditedOffset(70)">+70</button></div>
+          <div class="offset-heading"><label class="editor-field-label" for="imageNextOffsetRange">ระยะจากขอบบนหน้าถัดไป</label><output id="imageNextOffsetSummary">Y +80 pt</output></div>
+          <input id="imageNextOffsetRange" type="range" min="0" max="200" step="1" value="80" oninput="setEditedNextOffset(this.value)">
+          <div class="offset-controls"><div class="manual-scale-input"><input id="imageNextOffsetPt" type="number" min="0" max="200" step="1" value="80" oninput="setEditedNextOffset(this.value)"><span>pt</span></div><button type="button" onclick="setEditedNextOffset(0)">ชิดบน</button><button type="button" onclick="setEditedNextOffset(80)">+80</button><button type="button" onclick="setEditedNextOffset(24)">+24</button></div>
+          <label class="editor-field-label">แนววางภาพ</label><div class="image-align-control"><button id="imageAlignLeft" type="button" onclick="setEditedAlignment('left')">ซ้าย</button><button id="imageAlignCenter" type="button" onclick="setEditedAlignment('center')">กลาง</button><button id="imageAlignRight" type="button" onclick="setEditedAlignment('right')">ขวา</button></div>
+          <div class="scale-readability" id="imageScaleWarning"></div><div class="page-tail-warning" id="pageTailWarning" hidden></div><button class="fit-one-page" id="fitOnePageBtn" type="button" onclick="fitEditedImageToOnePage()" hidden>ย่อให้พอดีหน้าเดียว</button>
+        </section>
+        <details class="inspector-section" open><summary><span>02</span><strong>ครอปและหมุน</strong><i>+</i></summary><div class="inspector-detail"><div class="crop-grid"><label>ซ้าย<input id="cropLeft" type="range" min="0" max="40" value="0" oninput="updateImageGeometry()"></label><label>ขวา<input id="cropRight" type="range" min="0" max="40" value="0" oninput="updateImageGeometry()"></label><label>บน<input id="cropTop" type="range" min="0" max="40" value="0" oninput="updateImageGeometry()"></label><label>ล่าง<input id="cropBottom" type="range" min="0" max="40" value="0" oninput="updateImageGeometry()"></label></div><div class="rotate-actions"><button type="button" onclick="rotateEditedImage(-90)">↶ หมุนซ้าย</button><button type="button" onclick="rotateEditedImage(90)">หมุนขวา ↷</button></div></div></details>
+        <details class="inspector-section"><summary><span>03</span><strong>Auto cut</strong><i>+</i></summary><div class="inspector-detail"><p class="editor-note"><b>Auto cut</b> ใช้พื้นที่หน้ากระดาษให้มากที่สุด และล้างเส้นแบ่งหน้าเดิมเมื่อปรับ Scale, Crop, Rotation หรือ Y</p><button class="undo-page-cuts" id="undoPageCutsBtn" type="button" onclick="undoPageCutReset()" hidden>↶ ย้อนกลับเส้นแบ่งหน้าเดิม</button></div></details>
+        <section class="inspector-quality"><span>OUTPUT CHECK</span><strong id="imageEditorQuality">กำลังคำนวณ…</strong></section>
+      </aside>
+    </div>
+    <footer class="image-editor-footer"><div><button class="editor-text-action" type="button" onclick="resetEditedImage()">คืนค่าภาพ</button><button class="editor-text-action" type="button" onclick="saveEditorLayoutDefault()">จำเป็นค่าเริ่มต้นโปรเจกต์</button><button class="editor-text-action" type="button" onclick="applyScaleToAllCaptures()">ใช้ขนาดกับทุก Capture</button><button class="editor-text-action" id="undoScaleAllBtn" type="button" onclick="undoApplyScaleAll()" hidden>↶ ย้อนกลับ</button></div><div><button class="editor-cancel" type="button" onclick="closeImageEditor()">ยกเลิก</button><button class="editor-save" type="button" onclick="saveImageEdits()">บันทึกการปรับภาพ</button></div></footer>
+  </div>
+</div>
+
+<!-- Logo library -->
+<div id="logoManagerModal" class="modal-shell phase2-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="logoManagerTitle">
+  <div class="logo-manager"><header><div><span>MEDIA ASSETS</span><h2 id="logoManagerTitle">คลังโลโก้สื่อ</h2><p>เพิ่มสื่อ เปลี่ยนโลโก้ และกำหนดค่า Default จากหน้าต่างเดียว</p></div><button type="button" onclick="closeLogoManager()">×</button></header><div class="logo-manager-body"><aside class="logo-manager-create"><strong>เพิ่มสื่อ / โลโก้</strong><label>Publication<input id="logoFormPublication" type="text" placeholder="ชื่อสื่อ"></label><label>Platform<select id="logoFormPlatform"></select></label><label>PR Value<input id="logoFormPrValue" type="number" value="150000" min="1"></label><label>ไฟล์โลโก้<input id="logoFormFile" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"></label><label>บันทึกเป็น<select id="logoFormScope"><option value="platform">Default ของสื่อ + Platform</option><option value="main">Default หลักของสื่อ</option></select></label><button class="capture-export" type="button" onclick="p2CreateMediaWithLogo()">บันทึกสื่อและโลโก้</button><small>บันทึกสื่อได้โดยยังไม่เลือกไฟล์ แต่จะ Export PDF ไม่ได้จนกว่าจะมีโลโก้</small></aside><section class="logo-manager-library"><div class="logo-manager-tools"><input id="logoManagerSearch" type="search" placeholder="ค้นหาชื่อสื่อหรือไฟล์…" oninput="renderLogoManager()"><select id="logoManagerPlatform" onchange="renderLogoManager()"><option value="">ทุก Platform</option></select><label class="settings-action compact">เพิ่มโลโก้<input id="logoSingleInput" type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" hidden onchange="p2UploadLogoForContext(event)"></label></div><div id="logoManagerGrid" class="logo-manager-grid"></div></section></div></div>
+</div>
+
+<!-- Batch export -->
+<div id="batchPdfModal" class="modal-shell phase2-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="batchPdfTitle">
+  <div class="batch-workspace"><header><div><span>BATCH PROOF</span><h2 id="batchPdfTitle">สร้าง PDF หลายรายการ</h2><p id="batchPdfSummary"></p></div><button type="button" onclick="closeBatchExport()">×</button></header><div class="batch-options"><label>คุณภาพ<select id="batchQuality" onchange="refreshBatchExport()"><option value="standard">มาตรฐาน · 150 DPI</option><option value="high">คุณภาพสูง · 300 DPI</option></select></label><label class="batch-skip"><input id="batchSkipInvalid" type="checkbox" checked onchange="refreshBatchExport()"> ข้ามรายการที่ไม่พร้อม</label><button class="preview-secondary" type="button" onclick="p2ChooseExportFolderOnce()">เลือกโฟลเดอร์ครั้งนี้</button></div><div id="batchCardGrid" class="batch-card-grid"></div><footer><span id="batchStatus"></span><div class="batch-footer-actions"><button class="preview-secondary" id="batchRetryBtn" type="button" onclick="retryFailedBatch()" hidden>ลองใหม่เฉพาะที่ล้มเหลว</button><button class="capture-export" id="batchDownloadBtn" type="button" onclick="downloadBatchZip()">Export Batch</button></div></footer></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- Export Modal -->
+<div id="exportModal" class="modal-shell" style="display:none;z-index:9998" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+  <div style="background:var(--panel);border-radius:var(--r);border:1px solid var(--bdr);padding:24px;width:360px;box-shadow:0 16px 48px rgba(0,0,0,.2)">
+    <div id="exportTitle" style="font-size:16px;font-weight:800;margin-bottom:16px">⬇ Export Excel</div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div>
+        <label style="font-size:12px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px">ช่วงวันที่</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="finp" type="date" id="expFrom" style="flex:1;font-size:12px;padding:7px 10px">
+          <span style="font-size:12px;color:var(--text3)">ถึง</span>
+          <input class="finp" type="date" id="expTo" style="flex:1;font-size:12px;padding:7px 10px">
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:4px">ว่างไว้ = export ทั้งหมด</div>
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px">Platform</label>
+        <select class="finp" id="expPlat" style="font-size:12px;padding:7px 10px">
+          <option value="">ทั้งหมด</option>
+          <option>Facebook</option><option>Instagram</option><option>X</option>
+          <option>YouTube</option><option>TikTok</option><option>Website</option>
+          <option>TV</option><option>LINE TODAY</option><option>Lemon8</option><option>Threads</option>
+        </select>
+      </div>
+      <div id="expCount" style="font-size:12px;color:var(--text3)"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:20px">
+      <button onclick="doExport()" style="flex:1;background:var(--grad);color:#fff;border:none;padding:11px;border-radius:var(--r2);font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font)">Export</button>
+      <button onclick="closeExportModal()" style="background:none;border:2px solid var(--bdr);color:var(--text2);padding:11px 16px;border-radius:var(--r2);font-size:13px;cursor:pointer;font-family:var(--font)">ยกเลิก</button>
+    </div>
+  </div>
+</div>
+
+<div id="trashModal" class="modal-shell" style="display:none;z-index:10000" role="dialog" aria-modal="true" aria-labelledby="trashTitle">
+  <style>.trash-row{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--bdr);border-radius:10px;padding:10px 12px;background:var(--panel)}.trash-row small{display:block;color:var(--text3);font-size:11px;margin-top:3px}.trash-row strong{font-size:13px}</style>
+  <div class="settings-card" style="max-width:720px;width:calc(100% - 32px)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><div class="settings-section-title">DATA SAFETY</div><h2 id="trashTitle" style="margin:2px 0 0">ถังขยะ</h2><div class="settings-help">รายการที่ลบจะถูกเก็บไว้ชั่วคราวก่อนลบถาวร</div></div><button class="settings-action compact subtle" onclick="closeTrash()">ปิด</button></div>
+    <div id="trashList" style="display:grid;gap:8px;max-height:55vh;overflow:auto"></div>
+  </div>
+</div>
+
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+<script src="data/clipkit-db.js?v=1.0.0" defer></script>
+<script src="data/records.js?v=1.0.0" defer></script>
+<script src="data/repository.js?v=1.0.0" defer></script>
+<script src="data/lifecycle.js?v=1.0.0" defer></script>
+<script src="data/save-coordinator.js?v=1.0.0" defer></script>
+<script src="data/migration.js?v=1.0.0" defer></script>
+<script src="data/legacy-adapter.js?v=1.0.0" defer></script>
+<script src="data/concurrency.js?v=1.0.0" defer></script>
+<script src="data/storage-manager.js?v=1.0.0" defer></script>
+<script src="data/integrity.js?v=1.0.0" defer></script>
+<script src="data/backup.js?v=1.0.0" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+<script src="data/cloud.js?v=0.2.2" defer></script>
+<script src="app.js?v=3.1.4" defer></script>
+<script src="phase2.js?v=2.8.0" defer></script>
+</body>
+</html>
